@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Huzaifa LLM - Advanced Document & Health Assistant</title>
+    <!-- FontAwesome for high-fidelity clinical and academic iconography -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- PDF.js CDN for extracting text and rendering documents -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    
+    <!-- Markmap and D3 CDN for hierarchical mind-mapping -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <script src="https://cdn.jsdelivr.net/npm/markmap-view"></script>
+    <script src="https://cdn.jsdelivr.net/npm/markmap-lib@0.14.3/dist/browser/index.js"></script>
+
+    <style>
+        /* --- DESIGN TOKENS & CSS VARIABLES --- */
+        :root {
+            /* Research Mode (arXiv Style): Academic, minimalist, serif-heavy contents */
+            --bg-primary: #f5f5f7;
+            --bg-sidebar: #ffffff;
+            --bg-card: #ffffff;
+            --text-primary: #1d1d1f;
+            --text-secondary: #515154;
+            --accent-color: #1a56db;
+            --accent-hover: #1e429f;
+            --accent-light: #e1effe;
+            --border-color: #e5e7eb;
+            --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-content: "Georgia", "Times New Roman", serif;
+            --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            --radius-sm: 6px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        body.healthcare-mode {
+            /* Health Care Mode: Crisp, clinical, pure sterile white and fresh teals */
+            --bg-primary: #ffffff;
+            --bg-sidebar: #f8fafc;
+            --bg-card: #f1f5f9;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --accent-color: #0d9488;
+            --accent-hover: #0f766e;
+            --accent-light: #ccfbf1;
+            --border-color: #e2e8f0;
+            --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+            --font-content: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.02);
+            --shadow-md: 0 4px 12px rgba(13, 148, 136, 0.05);
+            --shadow-lg: 0 20px 25px -5px rgba(13, 148, 136, 0.08);
+        }
+
+        /* --- BASE STYLES --- */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: var(--font-ui);
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: var(--transition);
+        }
+
+        /* --- UTILITIES --- */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 16px;
+            font-size: 14px;
+            font-weight: 500;
+            border-radius: var(--radius-sm);
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        .btn-primary {
+            background-color: var(--accent-color);
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            background-color: var(--accent-hover);
+        }
+        .btn-secondary {
+            background-color: var(--bg-primary);
+            border-color: var(--border-color);
+            color: var(--text-primary);
+        }
+        .btn-secondary:hover {
+            background-color: var(--border-color);
+        }
+        .icon-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 50%;
+            transition: var(--transition);
+        }
+        .icon-btn:hover {
+            background-color: var(--border-color);
+            color: var(--text-primary);
+        }
+
+        /* --- HEADER --- */
+        header {
+            height: 64px;
+            background-color: var(--bg-sidebar);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            z-index: 10;
+            box-shadow: var(--shadow-sm);
+            transition: var(--transition);
+        }
+        .header-left, .header-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand {
+            font-weight: 700;
+            font-size: 20px;
+            letter-spacing: -0.5px;
+            color: var(--accent-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .brand i {
+            font-size: 24px;
+        }
+        .language-select {
+            padding: 8px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-sidebar);
+            color: var(--text-primary);
+            font-size: 14px;
+            cursor: pointer;
+            outline: none;
+        }
+        .api-key-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-primary);
+            padding: 4px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+        }
+        .api-key-input {
+            border: none;
+            background: transparent;
+            font-size: 13px;
+            outline: none;
+            color: var(--text-primary);
+            width: 150px;
+        }
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #9ca3af; /* Gray default */
+            transition: var(--transition);
+        }
+        .status-dot.active {
+            background-color: #10b981; /* Green active */
+            box-shadow: 0 0 8px #10b981;
+        }
+
+        /* --- APP WORKSPACE --- */
+        .workspace {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* --- SIDEBAR --- */
+        aside {
+            width: 280px;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            overflow-y: auto;
+            transition: var(--transition);
+        }
+        .sidebar-section {
+            margin-bottom: 24px;
+        }
+        .sidebar-title {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+        
+        /* Mode Switcher Block */
+        .mode-toggle-card {
+            background-color: var(--bg-primary);
+            border-radius: var(--radius-md);
+            padding: 6px;
+            display: flex;
+            gap: 4px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 10px;
+            border-radius: var(--radius-sm);
+            border: none;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            background: transparent;
+            color: var(--text-secondary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            transition: var(--transition);
+        }
+        .mode-btn.active {
+            background-color: #ffffff;
+            color: var(--accent-color);
+            box-shadow: var(--shadow-sm);
+        }
+        body.healthcare-mode .mode-btn.active {
+            background-color: var(--accent-color);
+            color: #ffffff;
+        }
+
+        /* File list */
+        .file-upload-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: var(--transition);
+            margin-bottom: 16px;
+        }
+        .file-upload-zone:hover {
+            border-color: var(--accent-color);
+            background-color: var(--accent-light);
+        }
+        .file-upload-zone i {
+            font-size: 28px;
+            color: var(--accent-color);
+            margin-bottom: 8px;
+        }
+        .file-upload-zone p {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .file-list {
+            max-height: 200px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .file-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background-color: var(--bg-primary);
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            border: 1px solid var(--border-color);
+        }
+        .file-item input[type="checkbox"] {
+            accent-color: var(--accent-color);
+            cursor: pointer;
+        }
+        .file-item-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex: 1;
+        }
+        .file-item i {
+            color: var(--text-secondary);
+        }
+
+        /* Health Specific Video Block */
+        .video-btn-container {
+            display: none; /* Only visible in health care mode */
+            margin-top: auto;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+        body.healthcare-mode .video-btn-container {
+            display: block;
+        }
+
+        /* --- CENTER PANEL (DOCUMENT / DASHBOARD) --- */
+        .center-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: #ffffff;
+            overflow: hidden;
+            border-right: 1px solid var(--border-color);
+        }
+
+        /* Document view Tabs */
+        .tabs-header {
+            height: 48px;
+            background-color: var(--bg-sidebar);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            gap: 8px;
+            overflow-x: auto;
+        }
+        .tab-item {
+            padding: 8px 16px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: var(--transition);
+        }
+        .tab-item.active {
+            background-color: var(--accent-light);
+            color: var(--accent-color);
+        }
+
+        /* Viewer frames */
+        .viewer-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 30px;
+            position: relative;
+        }
+        
+        /* Research mode content (Academic / arXiv style) */
+        .research-paper-view {
+            max-width: 800px;
+            margin: 0 auto;
+            font-family: var(--font-content);
+            line-height: 1.7;
+            font-size: 16px;
+            color: #111111;
+        }
+        .research-paper-view h1 {
+            font-size: 28px;
+            margin-bottom: 12px;
+            line-height: 1.3;
+        }
+        .research-paper-view .authors {
+            font-size: 15px;
+            color: #555555;
+            margin-bottom: 24px;
+            font-style: italic;
+        }
+        .research-paper-view p {
+            margin-bottom: 16px;
+            text-align: justify;
+        }
+
+        /* Healthcare Mode Dashboard view */
+        .healthcare-dashboard {
+            display: none;
+            flex-direction: column;
+            gap: 24px;
+            max-width: 1000px;
+            margin: 0 auto;
+            width: 100%;
+        }
+        body.healthcare-mode .healthcare-dashboard {
+            display: flex;
+        }
+        body.healthcare-mode .research-paper-view {
+            display: none;
+        }
+        
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+        .clinical-card {
+            background-color: var(--bg-sidebar);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            box-shadow: var(--shadow-md);
+        }
+        .clinical-card h3 {
+            font-size: 16px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent-color);
+        }
+        .clinical-stat {
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .clinical-subtext {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        /* --- RIGHT SIDEBAR: CHATBOT --- */
+        .chat-sidebar {
+            width: 380px;
+            background-color: var(--bg-sidebar);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: var(--transition);
+        }
+        .chat-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .chat-title {
+            font-weight: 600;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .search-grounding-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+        .search-grounding-toggle input {
+            cursor: pointer;
+        }
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background-color: var(--bg-primary);
+        }
+        .message {
+            max-width: 85%;
+            padding: 12px 16px;
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            line-height: 1.5;
+            position: relative;
+        }
+        .message.system {
+            background-color: #fee2e2;
+            color: #991b1b;
+            align-self: center;
+            max-width: 100%;
+            text-align: center;
+            font-size: 12px;
+            border-radius: var(--radius-sm);
+        }
+        .message.user {
+            background-color: var(--accent-color);
+            color: #ffffff;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+        .message.bot {
+            background-color: var(--bg-sidebar);
+            color: var(--text-primary);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-sm);
+        }
+        .medical-disclaimer {
+            font-size: 11px;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dotted var(--border-color);
+            color: #e11d48;
+            font-weight: 500;
+        }
+        .searching-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: #2563eb;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+        .chat-input-container {
+            padding: 16px;
+            background-color: var(--bg-sidebar);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 8px;
+        }
+        .chat-input {
+            flex: 1;
+            padding: 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            outline: none;
+            font-size: 14px;
+        }
+
+        /* --- SKELETON LOADERS --- */
+        .skeleton {
+            background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+            border-radius: 4px;
+            height: 1em;
+            margin-bottom: 8px;
+        }
+        @keyframes loading {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* --- MODALS --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(4px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+        .modal-overlay.active {
+            display: flex;
+            opacity: 1;
+        }
+        .modal-container {
+            background-color: var(--bg-sidebar);
+            border-radius: var(--radius-lg);
+            width: 90%;
+            max-width: 850px;
+            height: 80vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: var(--shadow-lg);
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+            transform: scale(0.95);
+            transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .modal-overlay.active .modal-container {
+            transform: scale(1);
+        }
+        .modal-header {
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .modal-title {
+            font-size: 18px;
+            font-weight: 600;
+        }
+        .modal-body {
+            flex: 1;
+            overflow: auto;
+            padding: 24px;
+        }
+
+        /* Slides presentation styles */
+        .slide-deck {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .slide-card {
+            background-color: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 40px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 250px;
+        }
+        .slide-card h2 {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: var(--accent-color);
+        }
+        .slide-card p {
+            font-size: 16px;
+            line-height: 1.6;
+        }
+        .slide-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 16px;
+        }
+
+        /* Visual Video Player Simulation */
+        .video-simulator {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            gap: 16px;
+        }
+        .video-player-screen {
+            flex: 1;
+            background-color: #000;
+            border-radius: var(--radius-md);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+        }
+        .scene-display {
+            text-align: center;
+            padding: 40px;
+            max-width: 600px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+        .scene-display.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .scene-visual-icon {
+            font-size: 64px;
+            color: var(--accent-color);
+            margin-bottom: 24px;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .scene-subtitles {
+            font-size: 18px;
+            line-height: 1.5;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 12px 24px;
+            border-radius: var(--radius-sm);
+            display: inline-block;
+        }
+        .video-controls {
+            background-color: var(--bg-primary);
+            padding: 16px;
+            border-radius: var(--radius-md);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .video-progress-bar {
+            width: 100%;
+            height: 6px;
+            background-color: var(--border-color);
+            border-radius: 3px;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .video-progress-fill {
+            height: 100%;
+            background-color: var(--accent-color);
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+        .video-time-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        /* --- EMPTY STATES --- */
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-secondary);
+            text-align: center;
+            padding: 40px;
+        }
+        .empty-state i {
+            font-size: 48px;
+            margin-bottom: 16px;
+            color: var(--border-color);
+        }
+
+        /* Markmap SVG layout */
+        .markmap-svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- RESPONSIVE STYLES --- */
+        @media (max-width: 1024px) {
+            .chat-sidebar {
+                position: fixed;
+                right: -380px;
+                top: 64px;
+                bottom: 0;
+                z-index: 5;
+                box-shadow: -2px 0 10px rgba(0,0,0,0.1);
+            }
+            .chat-sidebar.active {
+                right: 0;
+            }
+        }
+        @media (max-width: 768px) {
+            aside {
+                position: fixed;
+                left: -280px;
+                top: 64px;
+                bottom: 0;
+                z-index: 5;
+                box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+            }
+            aside.active {
+                left: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- --- HEADER --- -->
+    <header>
+        <div class="header-left">
+            <button class="icon-btn" id="sidebarToggle" class="lg:hidden" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+            <div class="brand">
+                <i class="fa-solid fa-brain"></i>
+                <span id="txt-brand">Huzaifa LLM</span>
+            </div>
+            <button class="btn btn-secondary" onclick="openMindMapModal()">
+                <i class="fa-solid fa-circle-nodes"></i> <span id="txt-btn-mindmap">Mind Map</span>
+            </button>
+            <button class="btn btn-secondary" onclick="openPresentationModal()">
+                <i class="fa-solid fa-person-chalkboard"></i> <span id="txt-btn-presentation">Presentation</span>
+            </button>
+        </div>
+        
+        <div class="header-right">
+            <select class="language-select" id="langSelect" onchange="changeLanguage()">
+                <option value="en">English</option>
+                <option value="ur">اردو (Urdu)</option>
+                <option value="hi">हिन्दी (Hindi)</option>
+                <option value="ar">العربية (Arabic)</option>
+                <option value="fr">Français (French)</option>
+                <option value="de">Deutsch (German)</option>
+            </select>
+            
+            <div class="api-key-container">
+                <i class="fa-solid fa-key" style="color: var(--text-secondary); font-size: 13px;"></i>
+                <input type="password" class="api-key-input" id="apiKeyInput" placeholder="Gemini API Key..." oninput="validateApiKey()">
+                <div class="status-dot" id="apiKeyStatus" title="API Key Status"></div>
+            </div>
+            
+            <button class="icon-btn" id="chatToggle" onclick="toggleChat()"><i class="fa-solid fa-comments"></i></button>
+        </div>
+    </header>
+
+    <!-- --- WORKSPACE --- -->
+    <div class="workspace">
+        
+        <!-- LEFT SIDEBAR -->
+        <aside id="leftSidebar">
+            <div>
+                <!-- Mode Toggle switcher -->
+                <div class="mode-toggle-card">
+                    <button class="mode-btn active" id="btnModeResearch" onclick="switchMode('research')">
+                        <i class="fa-solid fa-book-open"></i>
+                        <span id="txt-mode-research">Research Mode</span>
+                    </button>
+                    <button class="mode-btn" id="btnModeHealth" onclick="switchMode('health')">
+                        <i class="fa-solid fa-heart-pulse"></i>
+                        <span id="txt-mode-health">Health Care</span>
+                    </button>
+                </div>
+
+                <!-- Document Upload Block -->
+                <div class="sidebar-section">
+                    <div class="sidebar-title" id="txt-title-docs">Document Library</div>
+                    <div class="file-upload-zone" onclick="document.getElementById('fileInput').click()">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <p id="txt-drag-drop">Click to upload PDFs</p>
+                        <input type="file" id="fileInput" accept=".pdf" multiple style="display: none;" onchange="handleFileUpload(event)">
+                    </div>
+                    <div class="file-list" id="fileList">
+                        <!-- Uploaded files list -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Health Specific Action Panel -->
+            <div class="video-btn-container">
+                <button class="btn btn-primary" style="width: 100%; border-radius: var(--radius-md);" onclick="triggerVideoGeneration()">
+                    <i class="fa-solid fa-video"></i> <span id="txt-btn-video">Generate Health Video</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- CENTER PANEL (Viewer or Dashboard) -->
+        <div class="center-panel">
+            <div class="tabs-header" id="tabsHeader">
+                <!-- Tabs for multiple selected files -->
+            </div>
+            
+            <div class="viewer-container" id="viewerContainer">
+                
+                <!-- DEFAULT RESEARCH VIEW -->
+                <div class="research-paper-view" id="paperView">
+                    <div class="empty-state" id="viewEmptyState">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        <p id="txt-select-prompt">Please select or upload a document to begin analysis.</p>
+                    </div>
+                    <div id="paperContentContainer" style="display: none;">
+                        <!-- Dynamically filled paper content -->
+                    </div>
+                </div>
+
+                <!-- HEALTH CARE DASHBOARD VIEW -->
+                <div class="healthcare-dashboard" id="healthDashboard">
+                    <div class="clinical-card" style="background-color: var(--accent-light);">
+                        <h3 style="margin-bottom: 8px;"><i class="fa-solid fa-shield-halved"></i> Clinical Assistant Online</h3>
+                        <p style="font-size: 14px; line-height: 1.5;" id="txt-health-welcome">Welcome to Huzaifa LLM health-tech platform. Ask questions regarding your clinical paperwork, medication schedules, or select clinical records to generate customized recovery visual guides.</p>
+                    </div>
+
+                    <div class="dashboard-grid">
+                        <div class="clinical-card">
+                            <h3><i class="fa-solid fa-heart"></i> Vital Tracker</h3>
+                            <div class="clinical-stat" style="color: #e11d48;">98%</div>
+                            <div class="clinical-subtext" id="txt-stat-vital">Optimal cardiac performance & perfusion.</div>
+                        </div>
+                        <div class="clinical-card">
+                            <h3><i class="fa-solid fa-file-medical"></i> Documents Processed</h3>
+                            <div class="clinical-stat" id="statDocCount">0</div>
+                            <div class="clinical-subtext" id="txt-stat-docs">Active health reports available in memory.</div>
+                        </div>
+                        <div class="clinical-card">
+                            <h3><i class="fa-solid fa-stethoscope"></i> Action Plan Status</h3>
+                            <div class="clinical-stat" id="statActionStatus" style="color: #0d9488;">Ready</div>
+                            <div class="clinical-subtext" id="txt-stat-action">Ready to compile structured video guidance.</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- RIGHT SIDEBAR: CHATBOT -->
+        <div class="chat-sidebar" id="chatSidebar">
+            <div class="chat-header">
+                <div class="chat-title">
+                    <i class="fa-solid fa-robot"></i> <span id="txt-chat-title">Doc Assistant</span>
+                </div>
+                <label class="search-grounding-toggle">
+                    <input type="checkbox" id="searchGroundingCheckbox"> <span id="txt-web-grounding">Web Grounding</span>
+                </label>
+            </div>
+            
+            <div class="chat-messages" id="chatMessages">
+                <div class="message bot">
+                    <span id="txt-welcome-msg">Hello! I am your contextual assistant. Upload a file or ask me any question. I will respond to you instantly.</span>
+                </div>
+            </div>
+
+            <!-- Search Indicator -->
+            <div id="searchIndicator" style="display: none; padding: 0 16px;">
+                <div class="searching-indicator">
+                    <i class="fa-solid fa-circle-notch fa-spin"></i>
+                    <span id="txt-searching-web">Searching the web...</span>
+                </div>
+            </div>
+
+            <div class="chat-input-container">
+                <input type="text" class="chat-input" id="chatInput" placeholder="Ask me anything..." onkeypress="handleChatSubmit(event)">
+                <button class="btn btn-primary" onclick="sendMessage()"><i class="fa-solid fa-paper-plane"></i></button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- --- MODALS --- -->
+
+    <!-- Mind Map Modal -->
+    <div class="modal-overlay" id="mindMapModal" onclick="closeModalOnBackdrop(event, 'mindMapModal')">
+        <div class="modal-container">
+            <div class="modal-header">
+                <div class="modal-title" id="txt-title-mindmap">Interactive Concept Mind Map</div>
+                <button class="icon-btn" onclick="closeModal('mindMapModal')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body" style="background-color: var(--bg-primary);">
+                <div id="mindmapLoading" class="empty-state">
+                    <i class="fa-solid fa-circle-notch fa-spin" style="color: var(--accent-color);"></i>
+                    <p id="txt-loading-mindmap">Generating conceptual structure using Gemini...</p>
+                </div>
+                <svg class="markmap-svg" id="mindmapSvg" style="display: none;"></svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- Presentation Modal -->
+    <div class="modal-overlay" id="presentationModal" onclick="closeModalOnBackdrop(event, 'presentationModal')">
+        <div class="modal-container">
+            <div class="modal-header">
+                <div class="modal-title" id="txt-title-presentation">Generated Slide Deck</div>
+                <button class="icon-btn" onclick="closeModal('presentationModal')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <div id="presentationLoading" class="empty-state">
+                    <i class="fa-solid fa-circle-notch fa-spin" style="color: var(--accent-color);"></i>
+                    <p id="txt-loading-presentation">Structuring and drafting slides...</p>
+                </div>
+                <div class="slide-deck" id="slideDeckView" style="display: none;">
+                    <div class="slide-card" id="slideCardContent">
+                        <!-- Slide structure dynamically loaded -->
+                    </div>
+                    <div class="slide-controls">
+                        <button class="btn btn-secondary" onclick="prevSlide()"><i class="fa-solid fa-arrow-left"></i> Previous</button>
+                        <span style="font-size: 14px; font-weight: 500;" id="slideProgressText">Slide 1 of 5</span>
+                        <button class="btn btn-primary" onclick="nextSlide()">Next <i class="fa-solid fa-arrow-right"></i></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Player Simulation Modal -->
+    <div class="modal-overlay" id="videoModal" onclick="closeModalOnBackdrop(event, 'videoModal')">
+        <div class="modal-container" style="max-width: 750px; height: 75vh;">
+            <div class="modal-header">
+                <div class="modal-title" id="txt-title-video">Smart Guide: What to do next</div>
+                <button class="icon-btn" onclick="closeVideoModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <div id="videoLoading" class="empty-state">
+                    <i class="fa-solid fa-circle-notch fa-spin" style="color: var(--accent-color);"></i>
+                    <p id="txt-loading-video">Generating customized clinical recommendations and audio guides...</p>
+                </div>
+                <div class="video-simulator" id="videoView" style="display: none;">
+                    <div class="video-player-screen">
+                        <div class="scene-display active" id="sceneDisplay">
+                            <div class="scene-visual-icon" id="sceneVisualIcon"><i class="fa-solid fa-heart"></i></div>
+                            <div class="scene-subtitles" id="sceneAudioSubtitles">Scene Content placeholder...</div>
+                        </div>
+                    </div>
+                    <div class="video-controls">
+                        <div class="video-progress-bar" onclick="seekVideo(event)">
+                            <div class="video-progress-fill" id="videoProgress"></div>
+                        </div>
+                        <div class="video-time-row">
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <button class="icon-btn" onclick="togglePlayPauseVideo()" id="playPauseBtn"><i class="fa-solid fa-pause"></i></button>
+                                <span id="videoTimer">0:00 / 0:00</span>
+                            </div>
+                            <div id="currentSceneTitle">Preparing scene...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- --- JAVASCRIPT LOGIC --- -->
+    <script>
+        // Set up pdf.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+        /* --- GLOBAL APP STATE --- */
+        const state = {
+            currentTheme: 'research', // research or health
+            currentLanguage: 'en',
+            apiKey: '',
+            isKeyValidated: false,
+            documents: [], // Array of { id, name, text }
+            activeDocId: null,
+            chatHistory: [],
+            presentationSlides: [],
+            currentSlideIndex: 0,
+            videoScenes: [],
+            currentSceneIndex: 0,
+            isVideoPlaying: false,
+            videoInterval: null,
+            sceneDuration: 6000, // 6 seconds per simulated video scene
+            videoTimeElapsed: 0,
+            speechSynth: window.speechSynthesis,
+            currentUtterance: null
+        };
+
+        /* --- LOCAL TRANSLATION DICTIONARY --- */
+        const translations = {
+            en: {
+                brand: "Huzaifa LLM",
+                btnMindmap: "Mind Map",
+                btnPresentation: "Presentation",
+                modeResearch: "Research Mode",
+                modeHealth: "Health Care",
+                titleDocs: "Document Library",
+                dragDrop: "Click to upload PDFs",
+                btnVideo: "Generate Health Video",
+                selectPrompt: "Please select or upload a document to begin analysis.",
+                healthWelcome: "Welcome to Huzaifa LLM health-tech platform. Ask questions regarding your clinical paperwork, medication schedules, or select clinical records to generate customized recovery visual guides.",
+                statVital: "Optimal cardiac performance & perfusion.",
+                statDocs: "Active health reports available in memory.",
+                statAction: "Ready to compile structured video guidance.",
+                chatTitle: "Doc Assistant",
+                webGrounding: "Web Grounding",
+                welcomeMsg: "Hello! I am your contextual assistant. Upload a file or ask me any question. I will respond to you instantly.",
+                searchingWeb: "Searching the web...",
+                titleMindmap: "Interactive Concept Mind Map",
+                loadingMindmap: "Generating conceptual structure using Gemini...",
+                titlePresentation: "Generated Slide Deck",
+                loadingPresentation: "Structuring and drafting slides...",
+                titleVideo: "Smart Guide: What to do next",
+                loadingVideo: "Generating customized clinical recommendations and audio guides...",
+                disclaimer: "For informational purposes only, consult a healthcare professional.",
+                chatPlaceholder: "Ask me anything..."
+            },
+            ur: {
+                brand: "حذیفہ ایل ایل ایم",
+                btnMindmap: "تصوراتی نقشہ",
+                btnPresentation: "پریزنٹیشن",
+                modeResearch: "ریسرچ موڈ",
+                modeHealth: "صحت کی دیکھ بھال",
+                titleDocs: "دستاویزات کی لائبریری",
+                dragDrop: "پی ڈی ایف اپ لوڈ کرنے کے لیے کلک کریں۔",
+                btnVideo: "ہیلتھ گائیڈ ویڈیو بنائیں",
+                selectPrompt: "تجزیہ شروع کرنے کے لیے براہ کرم کوئی دستاویز منتخب یا اپ لوڈ کریں۔",
+                healthWelcome: "حذیفہ ایل ایل ایم ہیلتھ ٹیک پلیٹ فارم پر خوش آمدید۔ اپنی کلینیکل دستاویزات، دوائیوں کے نظام الاوقات کے بارے میں سوالات پوچھیں، یا اپنی صحت کی بازیابی کے لیے گائیڈز تیار کرنے کے لیے منتخب رپورٹس کا استعمال کریں۔",
+                statVital: "بہترین دل کی کارکردگی اور گردشِ خون۔",
+                statDocs: "میموری میں فعال ہیلتھ رپورٹس دستیاب ہیں۔",
+                statAction: "ویڈیو گائیڈ مرتب کرنے کے لیے تیار۔",
+                chatTitle: "دستاویز اسسٹنٹ",
+                webGrounding: "ویب گراؤنڈنگ",
+                welcomeMsg: "ہیلو! میں آپ کا اسسٹنٹ ہوں۔ کوئی فائل اپ لوڈ کریں یا مجھ سے کوئی سوال پوچھیں۔",
+                searchingWeb: "انٹرنیٹ پر تلاش کی جا رہی ہے...",
+                titleMindmap: "انٹرایکٹو تصوراتی نقشہ",
+                loadingMindmap: "جیمنی کا استعمال کرتے ہوئے تصوراتی نقشہ تیار کیا جا رہا ہے...",
+                titlePresentation: "سلائیڈز ڈیک",
+                loadingPresentation: "سلائیڈز تیار کی جا رہی ہیں...",
+                titleVideo: "اسمارٹ گائیڈ: آگے کیا کرنا ہے",
+                loadingVideo: "صحت کی سفارشات اور آڈیو گائیڈز تیار کی جا رہی ہیں...",
+                disclaimer: "صرف معلوماتی مقاصد کے لیے، ڈاکٹر سے مشورہ کریں۔",
+                chatPlaceholder: "مجھ سے کچھ بھی پوچھیں..."
+            },
+            hi: {
+                brand: "हुज़ैफा एलएलएम",
+                btnMindmap: "माइंड मैप",
+                btnPresentation: "प्रस्तुति",
+                modeResearch: "अनुसंधान मोड",
+                modeHealth: "स्वास्थ्य देखभाल",
+                titleDocs: "दस्तावेज़ लाइब्रेरी",
+                dragDrop: "पीडीएफ अपलोड करने के लिए क्लिक करें",
+                btnVideo: "स्वास्थ्य वीडियो उत्पन्न करें",
+                selectPrompt: "कृपया विश्लेषण शुरू करने के लिए एक दस्तावेज़ चुनें या अपलोड करें।",
+                healthWelcome: "हुज़ैफा एलएलएम स्वास्थ्य-तकनीक मंच पर आपका स्वागत है। अपने नैदानिक दस्तावेजों, दवा कार्यक्रमों के बारे में प्रश्न पूछें, या अनुकूलित रिकवरी गाइड उत्पन्न करने के लिए रिपोर्ट चुनें।",
+                statVital: "इष्टतम हृदय प्रदर्शन और रक्त प्रवाह।",
+                statDocs: "स्मृति में उपलब्ध सक्रिय स्वास्थ्य रिपोर्ट।",
+                statAction: "वीडियो मार्गदर्शन संकलित करने के लिए तैयार।",
+                chatTitle: "दस्तावेज़ सहायक",
+                webGrounding: "वेब ग्राउंडिंग",
+                welcomeMsg: "नमस्ते! मैं आपका सहायक हूँ। कोई फ़ाइल अपलोड करें या मुझसे कोई प्रश्न पूछें।",
+                searchingWeb: "वेब पर खोजा जा रहा है...",
+                titleMindmap: "इंटरैक्टिव माइंड मैप",
+                loadingMindmap: "जेमिनी का उपयोग करके माइंड मैप तैयार किया जा रहा है...",
+                titlePresentation: "तैयार किया गया स्लाइड डेक",
+                loadingPresentation: "स्लाइड्स का प्रारूप तैयार किया जा रहा है...",
+                titleVideo: "स्मार्ट गाइड: आगे क्या करना है",
+                loadingVideo: "अनुकूलित नैदानिक सिफारिशें और ऑडियो गाइड तैयार किए जा रहे हैं...",
+                disclaimer: "केवल सूचनात्मक उद्देश्यों के लिए, डॉक्टर से परामर्श लें।",
+                chatPlaceholder: "मुझसे कुछ भी पूछें..."
+            },
+            ar: {
+                brand: "حذيفة إل إل إم",
+                btnMindmap: "خريطة المفاهيم",
+                btnPresentation: "العرض التقديمي",
+                modeResearch: "وضع البحث العلمي",
+                modeHealth: "الرعاية الصحية",
+                titleDocs: "مكتبة المستندات",
+                dragDrop: "انقر لتحميل ملفات PDF",
+                btnVideo: "إنشاء فيديو الرعاية الصحية",
+                selectPrompt: "يرجى تحديد أو تحميل مستند لبدء التحليل.",
+                healthWelcome: "مرحبًا بك في منصة حذيفة إل إل إم للتقنيات الصحية. اطرح أسئلة بخصوص مستنداتك الطبية، أو جداول الأدوية، أو حدد السجلات لإنشاء دليل تعافي مرئي مخصص.",
+                statVital: "الأداء القلبي والتروية الدموية في أفضل حالاتها.",
+                statDocs: "تقارير صحية نشطة متوفرة في الذاكرة.",
+                statAction: "جاهز لتجميع إرشادات الفيديو المنظمة.",
+                chatTitle: "مساعد المستندات",
+                webGrounding: "البحث في الويب",
+                welcomeMsg: "مرحبًا! أنا مساعدك الخاص. قم بتحميل ملف أو اسألني أي سؤال.",
+                searchingWeb: "جاري البحث في الويب...",
+                titleMindmap: "خريطة المفاهيم التفاعلية",
+                loadingMindmap: "جاري إنشاء الخريطة المفاهيمية بواسطة Gemini...",
+                titlePresentation: "شرائح العرض التقديمي",
+                loadingPresentation: "جاري صياغة شرائح العرض...",
+                titleVideo: "الدليل الذكي: الخطوة التالية",
+                loadingVideo: "جاري إنشاء التوصيات الطبية المخصصة والملفات الصوتية...",
+                disclaimer: "لأغراض معلوماتية فقط، يرجى استشارة الطبيب المختص.",
+                chatPlaceholder: "اسألني أي شيء..."
+            },
+            fr: {
+                brand: "Huzaifa LLM",
+                btnMindmap: "Carte Mentale",
+                btnPresentation: "Présentation",
+                modeResearch: "Mode Recherche",
+                modeHealth: "Santé",
+                titleDocs: "Bibliothèque de documents",
+                dragDrop: "Cliquez pour télécharger des PDF",
+                btnVideo: "Générer une vidéo de santé",
+                selectPrompt: "Veuillez sélectionner ou télécharger un document pour commencer l'analyse.",
+                healthWelcome: "Bienvenue sur la plateforme Huzaifa LLM. Posez des questions sur vos dossiers médicaux ou vos ordonnances pour générer un guide visuel de rétablissement.",
+                statVital: "Fonctionnement cardiaque et perfusion optimaux.",
+                statDocs: "Rapports de santé actifs disponibles en mémoire.",
+                statAction: "Prêt à compiler les conseils vidéo structurés.",
+                chatTitle: "Assistant Doc",
+                webGrounding: "Recherche Web",
+                welcomeMsg: "Bonjour! Je suis votre assistant contextuel. Téléchargez un fichier ou posez-moi des questions.",
+                searchingWeb: "Recherche sur le web...",
+                titleMindmap: "Carte conceptuelle interactive",
+                loadingMindmap: "Génération de la carte mentale en cours...",
+                titlePresentation: "Diaporamas Générés",
+                loadingPresentation: "Préparation des diapositives en cours...",
+                titleVideo: "Guide Intelligent: Que faire ensuite",
+                loadingVideo: "Génération de recommandations médicales personnalisées...",
+                disclaimer: "À but informatif uniquement, consultez un médecin.",
+                chatPlaceholder: "Demandez-moi n'importe quoi..."
+            },
+            de: {
+                brand: "Huzaifa LLM",
+                btnMindmap: "Mindmap",
+                btnPresentation: "Präsentation",
+                modeResearch: "Forschungsmodus",
+                modeHealth: "Gesundheitswesen",
+                titleDocs: "Dokumentenbibliothek",
+                dragDrop: "Klicken Sie, um PDFs hochzuladen",
+                btnVideo: "Gesundheitsvideo erstellen",
+                selectPrompt: "Bitte wählen oder laden Sie ein Dokument hoch, um die Analyse zu starten.",
+                healthWelcome: "Willkommen auf der Huzaifa LLM Plattform. Stellen Sie Fragen zu Ihren klinischen Unterlagen oder generieren Sie einen individuellen Erholungsleitfaden.",
+                statVital: "Optimale Herzfunktion und Durchblutung.",
+                statDocs: "Aktive Gesundheitsberichte im Speicher vorhanden.",
+                statAction: "Bereit zur Erstellung strukturierter Videoanleitungen.",
+                chatTitle: "Dokumenten-Assistent",
+                webGrounding: "Web-Suche",
+                welcomeMsg: "Hallo! Ich bin Ihr Assistent. Laden Sie eine Datei hoch oder stellen Sie mir Fragen.",
+                searchingWeb: "Web-Suche läuft...",
+                titleMindmap: "Interaktive Concept Map",
+                loadingMindmap: "Mindmap wird von Gemini generiert...",
+                titlePresentation: "Präsentationsfolien",
+                loadingPresentation: "Folien werden strukturiert...",
+                titleVideo: "Intelligenter Leitfaden: Nächste Schritte",
+                loadingVideo: "Individuelle Empfehlungen werden erstellt...",
+                disclaimer: "Nur zu Informationszwecken, konsultieren Sie einen Arzt.",
+                chatPlaceholder: "Fragen Sie mich alles..."
+            }
+        };
+
+        /* --- LANGUAGE TRANSLATION ENGINE --- */
+        function changeLanguage() {
+            const lang = document.getElementById('langSelect').value;
+            state.currentLanguage = lang;
+            const dict = translations[lang] || translations['en'];
+
+            // Header Elements
+            document.getElementById('txt-brand').innerText = dict.brand;
+            document.getElementById('txt-btn-mindmap').innerText = dict.btnMindmap;
+            document.getElementById('txt-btn-presentation').innerText = dict.btnPresentation;
+            
+            // Sidebars & Modes
+            document.getElementById('txt-mode-research').innerText = dict.modeResearch;
+            document.getElementById('txt-mode-health').innerText = dict.modeHealth;
+            document.getElementById('txt-title-docs').innerText = dict.titleDocs;
+            document.getElementById('txt-drag-drop').innerText = dict.dragDrop;
+            document.getElementById('txt-btn-video').innerText = dict.btnVideo;
+            
+            // Central Dashboard Info
+            document.getElementById('txt-health-welcome').innerText = dict.healthWelcome;
+            document.getElementById('txt-stat-vital').innerText = dict.statVital;
+            document.getElementById('txt-stat-docs').innerText = dict.statDocs;
+            document.getElementById('txt-stat-action').innerText = dict.statAction;
+            
+            // Sidebar Chat elements
+            document.getElementById('txt-chat-title').innerText = dict.chatTitle;
+            document.getElementById('txt-web-grounding').innerText = dict.webGrounding;
+            document.getElementById('chatInput').placeholder = dict.chatPlaceholder;
+            
+            // Empty State
+            if (state.documents.length === 0) {
+                document.getElementById('txt-select-prompt').innerText = dict.selectPrompt;
+            }
+
+            // Modal Titles
+            document.getElementById('txt-title-mindmap').innerText = dict.titleMindmap;
+            document.getElementById('txt-loading-mindmap').innerText = dict.loadingMindmap;
+            document.getElementById('txt-title-presentation').innerText = dict.titlePresentation;
+            document.getElementById('txt-loading-presentation').innerText = dict.loadingPresentation;
+            document.getElementById('txt-title-video').innerText = dict.titleVideo;
+            document.getElementById('txt-loading-video').innerText = dict.loadingVideo;
+        }
+
+        /* --- EXPONENTIAL BACKOFF CALLS FOR GEMINI API --- */
+        async function fetchGeminiAPI(payload, retries = 5, delay = 1000) {
+            // Updated model target parameter to 'gemini-2.5-flash'
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${state.apiKey}`;
+            
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                } catch (e) {
+                    // Fail silently, retry
+                }
+                await new Promise(resolve => setTimeout(resolve, delay));
+                delay *= 2; // exponential backoff
+            }
+            throw new Error("Unable to contact Gemini API. Please verify your connection & key.");
+        }
+
+        /* --- API KEY VALIDATION --- */
+        async function validateApiKey() {
+            const inputVal = document.getElementById('apiKeyInput').value.trim();
+            const statusDot = document.getElementById('apiKeyStatus');
+            
+            if (inputVal === '') {
+                statusDot.classList.remove('active');
+                state.isKeyValidated = false;
+                state.apiKey = '';
+                return;
+            }
+
+            state.apiKey = inputVal;
+            // Validate key via miniature model check
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: "Hello" }] }]
+                };
+                const result = await fetchGeminiAPI(payload, 2, 500);
+                if (result) {
+                    statusDot.classList.add('active');
+                    state.isKeyValidated = true;
+                }
+            } catch (error) {
+                statusDot.classList.remove('active');
+                state.isKeyValidated = false;
+            }
+        }
+
+        /* --- THEME & OPERATIONAL MODE TOGGLE --- */
+        function switchMode(mode) {
+            state.currentTheme = mode;
+            const body = document.body;
+            const btnResearch = document.getElementById('btnModeResearch');
+            const btnHealth = document.getElementById('btnModeHealth');
+
+            if (mode === 'research') {
+                body.classList.remove('healthcare-mode');
+                btnResearch.classList.add('active');
+                btnHealth.classList.remove('active');
+                document.getElementById('paperView').style.display = 'block';
+                document.getElementById('healthDashboard').style.display = 'none';
+            } else {
+                body.classList.add('healthcare-mode');
+                btnHealth.classList.add('active');
+                btnResearch.classList.remove('active');
+                document.getElementById('paperView').style.display = 'none';
+                document.getElementById('healthDashboard').style.display = 'flex';
+            }
+            renderFileList();
+        }
+
+        /* --- PDF INGESTION & TEXT EXTRACTION --- */
+        async function handleFileUpload(event) {
+            const files = event.target.files;
+            if (!files.length) return;
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const fileReader = new FileReader();
+
+                fileReader.onload = async function() {
+                    const typedarray = new Uint8Array(this.result);
+                    try {
+                        const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                        let textContent = '';
+                        
+                        // Extract text page by page
+                        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                            const page = await pdf.getPage(pageNum);
+                            const textObj = await page.getTextContent();
+                            textContent += textObj.items.map(item => item.str).join(' ') + '\n';
+                        }
+
+                        const docId = 'doc_' + Date.now() + '_' + Math.floor(Math.random()*1000);
+                        state.documents.push({
+                            id: docId,
+                            name: file.name,
+                            text: textContent,
+                            selected: true
+                        });
+                        
+                        state.activeDocId = docId;
+                        renderFileList();
+                        renderActiveDoc();
+                        updateDashboardStats();
+                    } catch (e) {
+                        appendSystemMessage("Error parsing PDF: " + file.name);
+                    }
+                };
+                fileReader.readAsArrayBuffer(file);
+            }
+        }
+
+        function renderFileList() {
+            const listContainer = document.getElementById('fileList');
+            listContainer.innerHTML = '';
+            
+            state.documents.forEach(doc => {
+                const item = document.createElement('div');
+                item.className = 'file-item';
+                item.innerHTML = `
+                    <input type="checkbox" id="chk_${doc.id}" ${doc.selected ? 'checked' : ''} onchange="toggleDocSelection('${doc.id}')">
+                    <span class="file-item-name" style="cursor: pointer;" onclick="setActiveDoc('${doc.id}')">
+                        <i class="fa-solid ${state.currentTheme === 'research' ? 'fa-file-pdf' : 'fa-file-medical'}"></i> ${doc.name}
+                    </span>
+                `;
+                listContainer.appendChild(item);
+            });
+        }
+
+        function toggleDocSelection(id) {
+            const doc = state.documents.find(d => d.id === id);
+            if (doc) {
+                doc.selected = !doc.selected;
+            }
+            updateDashboardStats();
+        }
+
+        function setActiveDoc(id) {
+            state.activeDocId = id;
+            renderActiveDoc();
+        }
+
+        function renderActiveDoc() {
+            const emptyState = document.getElementById('viewEmptyState');
+            const container = document.getElementById('paperContentContainer');
+            
+            // Build Tabs Header
+            const tabsHeader = document.getElementById('tabsHeader');
+            tabsHeader.innerHTML = '';
+            
+            const activeDoc = state.documents.find(d => d.id === state.activeDocId);
+            
+            if (state.documents.length > 0) {
+                emptyState.style.display = 'none';
+                container.style.display = 'block';
+                
+                state.documents.forEach(doc => {
+                    const tab = document.createElement('div');
+                    tab.className = `tab-item ${doc.id === state.activeDocId ? 'active' : ''}`;
+                    tab.innerHTML = `<i class="fa-solid fa-file"></i> ${doc.name}`;
+                    tab.onclick = () => setActiveDoc(doc.id);
+                    tabsHeader.appendChild(tab);
+                });
+
+                if (activeDoc) {
+                    // Show a clean layout representation of the paper
+                    container.innerHTML = `
+                        <div class="research-paper-view">
+                            <h1>${activeDoc.name.replace('.pdf', '')}</h1>
+                            <div class="authors">Imported Clinical & Academic Context Document</div>
+                            <div style="white-space: pre-wrap; font-size: 15px; margin-top:20px;">${activeDoc.text.slice(0, 3000)}... <br><br><i>[Truncated in Viewport - Entire document is leveraged dynamically for reasoning Context]</i></div>
+                        </div>
+                    `;
+                }
+            } else {
+                emptyState.style.display = 'flex';
+                container.style.display = 'none';
+            }
+        }
+
+        function updateDashboardStats() {
+            const activeDocs = state.documents.filter(d => d.selected).length;
+            document.getElementById('statDocCount').innerText = activeDocs;
+        }
+
+        /* --- CONTEXT-AWARE CHAT ENGINE --- */
+        async function sendMessage() {
+            const inputEl = document.getElementById('chatInput');
+            const query = inputEl.value.trim();
+            if (!query) return;
+
+            inputEl.value = '';
+            appendMessage(query, 'user');
+
+            if (!state.isKeyValidated) {
+                appendSystemMessage("Please configure a valid Gemini API Key in the top-right corner to execute conversational tasks.");
+                return;
+            }
+
+            // Combine selected documents as prompt context
+            const selectedDocsText = state.documents
+                .filter(d => d.selected)
+                .map(d => `--- DOCUMENT: ${d.name} ---\n${d.text}`)
+                .join('\n\n');
+
+            // Form system prompt according to active mode
+            let systemPrompt = "";
+            const dict = translations[state.currentLanguage] || translations['en'];
+
+            if (state.currentTheme === 'research') {
+                systemPrompt = `You are "Huzaifa LLM", an academic assistant. Analyze the documents and answer questions professionally, in style of an arXiv reviewer. Output response strictly in ${state.currentLanguage} language.`;
+            } else {
+                systemPrompt = `You are "Huzaifa LLM", a Clinical Healthcare Assistant. Answer questions empathetically and clearly. Provide helpful health insights. You MUST ALWAYS append the following medical disclaimer exactly at the end: "\n\n**Disclaimer:** ${dict.disclaimer}" in the output response. Output response strictly in ${state.currentLanguage} language.`;
+            }
+
+            const searchEnabled = document.getElementById('searchGroundingCheckbox').checked;
+            const searchIndicator = document.getElementById('searchIndicator');
+
+            if (searchEnabled) {
+                searchIndicator.style.display = 'block';
+            }
+
+            const payload = {
+                contents: [{
+                    parts: [{
+                        text: `Context Documents:\n${selectedDocsText}\n\nUser Question: ${query}`
+                    }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            if (searchEnabled) {
+                payload.tools = [{ "google_search": {} }];
+            }
+
+            try {
+                const responseData = await fetchGeminiAPI(payload);
+                searchIndicator.style.display = 'none';
+
+                let botResponse = responseData.candidates?.[0]?.content?.parts?.[0]?.text || "Unable to draft response.";
+                
+                // If health care and missing disclaimer, add it safely
+                if (state.currentTheme === 'health' && !botResponse.includes(dict.disclaimer)) {
+                    botResponse += `\n\n**Disclaimer:** ${dict.disclaimer}`;
+                }
+
+                appendMessage(botResponse, 'bot');
+            } catch (error) {
+                searchIndicator.style.display = 'none';
+                appendSystemMessage("Request Failed: " + error.message);
+            }
+        }
+
+        function handleChatSubmit(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function appendMessage(text, sender) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${sender}`;
+            
+            // Format standard Markdown/breaks inside the response beautifully
+            msgDiv.innerHTML = text.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            
+            messagesContainer.appendChild(msgDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function appendSystemMessage(text) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message system';
+            msgDiv.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${text}`;
+            messagesContainer.appendChild(msgDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        /* --- MIND MAP GENERATOR (MARKMAP) --- */
+        async function openMindMapModal() {
+            document.getElementById('mindMapModal').classList.add('active');
+            document.getElementById('mindmapLoading').style.display = 'flex';
+            document.getElementById('mindmapSvg').style.display = 'none';
+
+            if (!state.isKeyValidated) {
+                document.getElementById('mindmapLoading').innerHTML = `<p style="color: #ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Please configure a valid API Key first.</p>`;
+                return;
+            }
+
+            const selectedDocsText = state.documents
+                .filter(d => d.selected)
+                .map(d => d.text)
+                .join('\n\n');
+
+            const prompt = `Based on these documents, generate a clean hierarchical concept map. Output MUST ONLY be a valid Markdown bullet list, indented perfectly (e.g. # Main Topic, ## Subtopic, ### Detail). Respond in ${state.currentLanguage} language. Do not output codeblocks, markdown decorators, or explanations outside the list.
+            
+            Documents context:
+            ${selectedDocsText || "No document loaded. Generate general healthcare/academic concept map."}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }]
+            };
+
+            try {
+                const responseData = await fetchGeminiAPI(payload);
+                const mdList = responseData.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                
+                // Clean the generated markdown
+                const cleanedMd = mdList.replace(/```markdown|```/g, "").trim();
+
+                document.getElementById('mindmapLoading').style.display = 'none';
+                const svgEl = document.getElementById('mindmapSvg');
+                svgEl.style.display = 'block';
+                svgEl.innerHTML = ''; // clear previous
+
+                const transformer = new markmap.Transformer();
+                const { root } = transformer.transform(cleanedMd);
+                
+                markmap.Markmap.create('#mindmapSvg', null, root);
+            } catch (err) {
+                document.getElementById('mindmapLoading').innerHTML = `<p style="color: #ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${err.message}</p>`;
+            }
+        }
+
+        /* --- SLIDE PRESENTATION GENERATOR --- */
+        async function openPresentationModal() {
+            document.getElementById('presentationModal').classList.add('active');
+            document.getElementById('presentationLoading').style.display = 'flex';
+            document.getElementById('slideDeckView').style.display = 'none';
+
+            if (!state.isKeyValidated) {
+                document.getElementById('presentationLoading').innerHTML = `<p style="color: #ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Please configure a valid API Key first.</p>`;
+                return;
+            }
+
+            const selectedDocsText = state.documents
+                .filter(d => d.selected)
+                .map(d => d.text)
+                .join('\n\n');
+
+            const prompt = `Compile a structured 5-slide academic presentation deck based on these documents. Respond in ${state.currentLanguage} language. Output MUST be valid JSON with this exact schema:
+            {
+                "slides": [
+                    {"title": "Title Slide Name", "content": "Detailed bullet points"},
+                    {"title": "Introduction/Abstract", "content": "Summary of goals"},
+                    {"title": "Methodology / Main Claims", "content": "Theoretical models"},
+                    {"title": "Results / Findings", "content": "Scientific calculations"},
+                    {"title": "Clinical Recommendation / Conclusion", "content": "What to do next"}
+                ]
+            }
+            Do not output markdown, codeblocks, or extra text outside JSON.
+            
+            Documents:
+            ${selectedDocsText || "Sample general research documents content."}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json"
+                }
+            };
+
+            try {
+                const responseData = await fetchGeminiAPI(payload);
+                const jsonText = responseData.candidates?.[0]?.content?.parts?.[0]?.text;
+                const presentationData = JSON.parse(jsonText);
+                
+                state.presentationSlides = presentationData.slides;
+                state.currentSlideIndex = 0;
+
+                document.getElementById('presentationLoading').style.display = 'none';
+                document.getElementById('slideDeckView').style.display = 'flex';
+                
+                renderSlide();
+            } catch (err) {
+                document.getElementById('presentationLoading').innerHTML = `<p style="color: #ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${err.message}</p>`;
+            }
+        }
+
+        function renderSlide() {
+            const slide = state.presentationSlides[state.currentSlideIndex];
+            const slideContent = document.getElementById('slideCardContent');
+            
+            slideContent.innerHTML = `
+                <h2>${slide.title}</h2>
+                <p>${slide.content.replace(/\n/g, '<br>')}</p>
+            `;
+            document.getElementById('slideProgressText').innerText = `Slide ${state.currentSlideIndex + 1} of ${state.presentationSlides.length}`;
+        }
+
+        function nextSlide() {
+            if (state.currentSlideIndex < state.presentationSlides.length - 1) {
+                state.currentSlideIndex++;
+                renderSlide();
+            }
+        }
+
+        function prevSlide() {
+            if (state.currentSlideIndex > 0) {
+                state.currentSlideIndex--;
+                renderSlide();
+            }
+        }
+
+        /* --- CLINICAL VIDEO GUIDE SIMULATOR --- */
+        async function triggerVideoGeneration() {
+            document.getElementById('videoModal').classList.add('active');
+            document.getElementById('videoLoading').style.display = 'flex';
+            document.getElementById('videoView').style.display = 'none';
+
+            if (!state.isKeyValidated) {
+                document.getElementById('videoLoading').innerHTML = `<p style="color: #ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Please configure a valid API Key first.</p>`;
+                return;
+            }
+
+            const selectedDocsText = state.documents
+                .filter(d => d.selected)
+                .map(d => d.text)
+                .join('\n\n');
+
+            const prompt = `Analyze these medical/academic records and compile a step-by-step guidance script titled "What to do next". Translate everything into the selected language: ${state.currentLanguage}. You must output valid JSON containing 4-5 key sequential scenes following this exact schema:
+            {
+                "scenes": [
+                    {
+                        "title": "Scene title",
+                        "visual": "A physical description of high-fidelity clinical icons (e.g. heartbeat, syringe, pill, checklist)",
+                        "audio": "A conversational voiceover explaining the recommendation empathetically. Keep this voiceover concise (25-30 words)."
+                    }
+                ]
+            }
+            Do not output any extra text.
+            
+            Documents context:
+            ${selectedDocsText || "Sample clinical reports."}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: "application/json" }
+            };
+
+            try {
+                const responseData = await fetchGeminiAPI(payload);
+                const jsonText = responseData.candidates?.[0]?.content?.parts?.[0]?.text;
+                const videoData = JSON.parse(jsonText);
+
+                state.videoScenes = videoData.scenes;
+                state.currentSceneIndex = 0;
+                state.videoTimeElapsed = 0;
+
+                document.getElementById('videoLoading').style.display = 'none';
+                document.getElementById('videoView').style.display = 'flex';
+
+                playScene();
+            } catch (err) {
+                document.getElementById('videoLoading').innerHTML = `<p style="color: #ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${err.message}</p>`;
+            }
+        }
+
+        function playScene() {
+            if (state.speechSynth && state.currentUtterance) {
+                state.speechSynth.cancel();
+            }
+
+            const scene = state.videoScenes[state.currentSceneIndex];
+            document.getElementById('currentSceneTitle').innerText = scene.title;
+            
+            // Map common visual terms to nice icons
+            let iconHtml = '<i class="fa-solid fa-heart-pulse"></i>';
+            const visualLower = scene.visual.toLowerCase();
+            if (visualLower.includes('pill') || visualLower.includes('medicine')) iconHtml = '<i class="fa-solid fa-capsules"></i>';
+            else if (visualLower.includes('syringe') || visualLower.includes('vaccine')) iconHtml = '<i class="fa-solid fa-syringe"></i>';
+            else if (visualLower.includes('check') || visualLower.includes('list')) iconHtml = '<i class="fa-solid fa-clipboard-check"></i>';
+            else if (visualLower.includes('clock') || visualLower.includes('schedule')) iconHtml = '<i class="fa-solid fa-clock"></i>';
+            else if (visualLower.includes('water') || visualLower.includes('drink')) iconHtml = '<i class="fa-solid fa-glass-water"></i>';
+
+            document.getElementById('sceneVisualIcon').innerHTML = iconHtml;
+            document.getElementById('sceneAudioSubtitles').innerText = scene.audio;
+
+            // Trigger actual audio feedback if Speech Synthesis is available
+            if (state.speechSynth) {
+                state.currentUtterance = new SpeechSynthesisUtterance(scene.audio);
+                // Set appropriate voice accent based on selected UI language
+                const voiceMap = { en: 'en-US', ur: 'hi-IN', hi: 'hi-IN', ar: 'ar-XA', fr: 'fr-FR', de: 'de-DE' };
+                state.currentUtterance.lang = voiceMap[state.currentLanguage] || 'en-US';
+                state.speechSynth.speak(state.currentUtterance);
+            }
+
+            // Simple mock progress tracking bar
+            startProgressTrack();
+        }
+
+        function startProgressTrack() {
+            clearInterval(state.videoInterval);
+            state.isVideoPlaying = true;
+            document.getElementById('playPauseBtn').innerHTML = '<i class="fa-solid fa-pause"></i>';
+            
+            let currentProgress = 0;
+            const progressFill = document.getElementById('videoProgress');
+            const duration = state.sceneDuration;
+
+            state.videoInterval = setInterval(() => {
+                if (state.isVideoPlaying) {
+                    currentProgress += 100;
+                    const percent = (currentProgress / duration) * 100;
+                    progressFill.style.width = `${percent}%`;
+
+                    // Simple timer logic
+                    const totalSec = Math.floor((duration * state.videoScenes.length) / 1000);
+                    const elapsedSec = Math.floor((state.currentSceneIndex * duration + currentProgress) / 1000);
+                    document.getElementById('videoTimer').innerText = `${formatTime(elapsedSec)} / ${formatTime(totalSec)}`;
+
+                    if (currentProgress >= duration) {
+                        clearInterval(state.videoInterval);
+                        progressToNextScene();
+                    }
+                }
+            }, 100);
+        }
+
+        function formatTime(secs) {
+            const m = Math.floor(secs / 60);
+            const s = secs % 60;
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        function progressToNextScene() {
+            if (state.currentSceneIndex < state.videoScenes.length - 1) {
+                state.currentSceneIndex++;
+                playScene();
+            } else {
+                // Video finished, wrap-up
+                state.isVideoPlaying = false;
+                document.getElementById('playPauseBtn').innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
+                document.getElementById('videoProgress').style.width = '100%';
+            }
+        }
+
+        function togglePlayPauseVideo() {
+            if (state.isVideoPlaying) {
+                state.isVideoPlaying = false;
+                if (state.speechSynth) state.speechSynth.pause();
+                document.getElementById('playPauseBtn').innerHTML = '<i class="fa-solid fa-play"></i>';
+            } else {
+                if (state.currentSceneIndex === state.videoScenes.length - 1) {
+                    // Replay all scenes
+                    state.currentSceneIndex = 0;
+                    playScene();
+                } else {
+                    state.isVideoPlaying = true;
+                    if (state.speechSynth) state.speechSynth.resume();
+                    document.getElementById('playPauseBtn').innerHTML = '<i class="fa-solid fa-pause"></i>';
+                }
+            }
+        }
+
+        function seekVideo(event) {
+            const bar = event.currentTarget;
+            const clickX = event.clientX - bar.getBoundingClientRect().left;
+            const width = bar.clientWidth;
+            const percentage = clickX / width;
+            
+            const totalDuration = state.videoScenes.length;
+            const targetScene = Math.floor(percentage * totalDuration);
+            
+            state.currentSceneIndex = Math.min(targetScene, state.videoScenes.length - 1);
+            playScene();
+        }
+
+        function closeVideoModal() {
+            closeModal('videoModal');
+            if (state.speechSynth) {
+                state.speechSynth.cancel();
+            }
+            clearInterval(state.videoInterval);
+        }
+
+        /* --- STANDARD MODAL HELPERS --- */
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function closeModalOnBackdrop(event, modalId) {
+            if (event.target.id === modalId) {
+                closeModal(modalId);
+            }
+        }
+
+        function toggleSidebar() {
+            document.getElementById('leftSidebar').classList.toggle('active');
+        }
+
+        function toggleChat() {
+            document.getElementById('chatSidebar').classList.toggle('active');
+        }
+
+        // Initialize default systems
+        window.onload = function() {
+            changeLanguage();
+        };
+    </script>
+</body>
+</html>
